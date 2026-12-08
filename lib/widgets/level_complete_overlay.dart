@@ -3,6 +3,7 @@ import '../core/theme.dart';
 import '../core/ui.dart';
 import '../services/audio_service.dart';
 import 'chunky.dart';
+import 'glass.dart';
 
 class LevelCompleteOverlay extends StatefulWidget {
   final int level;
@@ -71,16 +72,17 @@ class _LevelCompleteOverlayState extends State<LevelCompleteOverlay> with Single
                   margin: const EdgeInsets.all(16),
                   padding: EdgeInsets.fromLTRB(22 * s, 22 * s, 22 * s, 16 * s),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: const Color(0xFF0F1440),
                     borderRadius: BorderRadius.circular(30),
-                    boxShadow: [BoxShadow(color: Colors.black.o(0.3), blurRadius: 30, offset: const Offset(0, 14))],
+                    border: Border.all(color: AppColors.btnGreen.o(0.7), width: 1.6),
+                    boxShadow: [BoxShadow(color: AppColors.btnGreen.o(0.35), blurRadius: 34)],
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      OutlinedText('LEVEL COMPLETE', size: 24 * s, fill: AppColors.btnGreen, stroke: AppColors.ink, strokeWidth: 5, letterSpacing: 1, shadow: const Offset(0, 3)),
+                      GlowText('LEVEL COMPLETE', size: 23 * s, color: AppColors.btnGreen, letterSpacing: 2),
                       SizedBox(height: 4 * s),
-                      Text('Level ${widget.level}', style: TextStyle(fontSize: 15 * s, color: Colors.grey.shade600, fontWeight: FontWeight.w600)),
+                      Text('Level ${widget.level}', style: TextStyle(fontSize: 15 * s, color: Colors.white.o(0.65), fontWeight: FontWeight.w600)),
                       SizedBox(height: 14 * s),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -96,7 +98,7 @@ class _LevelCompleteOverlayState extends State<LevelCompleteOverlay> with Single
                                 child: Icon(
                                   Icons.star_rounded,
                                   size: (i == 1 ? 74 : 60) * s,
-                                  color: earned ? const Color(0xFFFFC145) : const Color(0xFFE3E6F3),
+                                  color: earned ? const Color(0xFFFFC145) : Colors.white.o(0.14),
                                 ),
                               ),
                             ),
@@ -106,7 +108,7 @@ class _LevelCompleteOverlayState extends State<LevelCompleteOverlay> with Single
                       SizedBox(height: 12 * s),
                       Container(
                         padding: EdgeInsets.symmetric(horizontal: 18 * s, vertical: 10 * s),
-                        decoration: BoxDecoration(color: const Color(0xFFF0F3FF), borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: Colors.white.o(0.08), borderRadius: BorderRadius.circular(16)),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -115,7 +117,7 @@ class _LevelCompleteOverlayState extends State<LevelCompleteOverlay> with Single
                               children: [
                                 const Icon(Icons.timer_outlined, size: 20, color: AppColors.btnBlue),
                                 const SizedBox(width: 8),
-                                Text('Time  ${widget.time}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16 * s, color: AppColors.ink)),
+                                Text('Time  ${widget.time}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16 * s, color: Colors.white)),
                               ],
                             ),
                             if (widget.newBest)
@@ -126,7 +128,7 @@ class _LevelCompleteOverlayState extends State<LevelCompleteOverlay> with Single
                             else if (widget.best != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
-                                child: Text('Best  ${widget.best}', style: TextStyle(fontSize: 13 * s, color: Colors.grey.shade600, fontWeight: FontWeight.w600)),
+                                child: Text('Best  ${widget.best}', style: TextStyle(fontSize: 13 * s, color: Colors.white.o(0.6), fontWeight: FontWeight.w600)),
                               ),
                           ],
                         ),

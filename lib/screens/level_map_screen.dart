@@ -20,7 +20,7 @@ class LevelMapScreen extends StatefulWidget {
 }
 
 class _LevelMapScreenState extends State<LevelMapScreen> with SingleTickerProviderStateMixin {
-  static const double _padBottom = 70;
+  static const double _padBottom = 120;
   static const double _padTop = 130;
 
   final ScrollController _sc = ScrollController();
@@ -76,6 +76,7 @@ class _LevelMapScreenState extends State<LevelMapScreen> with SingleTickerProvid
         ..showSnackBar(SnackBar(
           content: Text('Level $level is locked – finish level ${app.unlockedLevel} first!', style: const TextStyle(fontWeight: FontWeight.w700)),
           behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 100),
           duration: const Duration(milliseconds: 1600),
         ));
       return;
@@ -139,15 +140,7 @@ class _LevelMapScreenState extends State<LevelMapScreen> with SingleTickerProvid
                   padding: EdgeInsets.fromLTRB(12 * s, 6 * s, 12 * s, 24 * s),
                   child: Row(
                     children: [
-                      ChunkyButton(
-                        width: 46 * s,
-                        height: 42 * s,
-                        radius: 14,
-                        depth: 5,
-                        color: AppColors.btnBlue,
-                        onTap: () => Navigator.of(context).pop(),
-                        child: Icon(Icons.arrow_back_rounded, color: Colors.white, size: 24 * s),
-                      ),
+                      SizedBox(width: 46 * s),
                       Expanded(
                         child: ValueListenableBuilder<int>(
                           valueListenable: _center,
@@ -181,8 +174,9 @@ class _LevelMapScreenState extends State<LevelMapScreen> with SingleTickerProvid
           ),
           Positioned(
             right: 14 * s,
-            bottom: 20 * s,
+            bottom: 96 * s,
             child: SafeArea(
+              bottom: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

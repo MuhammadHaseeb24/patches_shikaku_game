@@ -1,6 +1,7 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/nav.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import '../providers/app_state.dart';
@@ -9,10 +10,11 @@ import '../services/level_generator.dart';
 import '../widgets/animated_background.dart';
 import '../widgets/chunky.dart';
 import '../widgets/confetti.dart';
+import '../widgets/glass.dart';
+import '../widgets/level_banner.dart';
 import '../widgets/level_complete_overlay.dart';
 import '../widgets/puzzle_board.dart';
-import 'level_map_screen.dart';
-import 'settings_sheet.dart';
+import 'settings_screen.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
@@ -43,7 +45,11 @@ class _GameScreenState extends State<GameScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => Container(
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0E1238),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border.all(color: Colors.white.o(0.15), width: 1.3),
+        ),
         child: SafeArea(
           top: false,
           child: Padding(
@@ -52,11 +58,11 @@ class _GameScreenState extends State<GameScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(width: 44, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(3))),
+                  Container(width: 44, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3))),
                   const SizedBox(height: 14),
-                  const Text('Paused', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AppColors.ink)),
+                  const GlowText('PAUSED', size: 24, color: AppColors.btnPurple, letterSpacing: 4),
                   const SizedBox(height: 8),
-                  const SettingsRows(),
+                  const QuickToggles(),
                   const SizedBox(height: 14),
                   ChunkyButton(width: double.infinity, height: 52, color: AppColors.btnGreen, onTap: () => Navigator.pop(ctx), child: const ButtonLabel('RESUME', icon: Icons.play_arrow_rounded)),
                   const SizedBox(height: 6),
@@ -101,9 +107,8 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _toMap() {
-    final nav = Navigator.of(context);
-    nav.popUntil((r) => r.isFirst);
-    nav.push(fadeRoute(const LevelMapScreen()));
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    shellTab.value = 1;
   }
 
   @override
@@ -115,13 +120,14 @@ class _GameScreenState extends State<GameScreen> {
 
     final s = uiScale(context);
     final theme = WorldTheme.of(level.levelNumber);
-    final txt = theme.dark ? Colors.white : AppColors.ink;
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height * 1.1;
+    final accent = theme.dark ? const Color(0xFF4DE1FF) : theme.accent.lighten(0.2);
+    final diff = LevelGenerator.difficulty(level.levelNumber);
 
-    Widget timerPill() => Container(
+    Widget timerPill() => GlassCard(
+          radius: 20,
           padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 7 * s),
-          decoration: BoxDecoration(color: Colors.white.o(0.92), borderRadius: BorderRadius.circular(20)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -129,7 +135,7 @@ class _GameScreenState extends State<GameScreen> {
               SizedBox(width: 5 * s),
               ValueListenableBuilder<int>(
                 valueListenable: game.seconds,
-                builder: (_, v, __) => Text(GameProvider.fmt(v), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15 * s, color: AppColors.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+                builder: (_, v, __) => Text(GameProvider.fmt(v), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15 * s, color: Colors.white, fontFeatures: const [FontFeature.tabularFigures()])),
               ),
             ],
           ),
@@ -138,8 +144,8 @@ class _GameScreenState extends State<GameScreen> {
     Widget title() => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Level ${level.levelNumber}', style: TextStyle(fontSize: 20 * s, fontWeight: FontWeight.w900, color: txt)),
-            Text('${LevelGenerator.difficulty(level.levelNumber)} · ${level.cols}×${level.rows}', style: TextStyle(fontSize: 12 * s, fontWeight: FontWeight.w700, color: txt.o(0.75))),
+            GlowText('LEVEL ${level.levelNumber}', size: 19 * s, color: accent, letterSpacing: 2),
+            Text('$diff · ${level.cols}×${level.rows}', style: TextStyle(fontSize: 12 * s, fontWeight: FontWeight.w700, color: Colors.white.o(0.7))),
           ],
         );
 
@@ -162,10 +168,10 @@ class _GameScreenState extends State<GameScreen> {
               duration: const Duration(milliseconds: 300),
               builder: (_, v, __) => Stack(
                 children: [
-                  Container(color: Colors.white.o(0.35)),
+                  Container(color: Colors.white.o(0.14)),
                   FractionallySizedBox(
                     widthFactor: cl(v, 0.0, 1.0),
-                    child: Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [AppColors.btnGreen, Color(0xFFB6F2C9)]))),
+                    child: Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [AppColors.btnGreen, Color(0xFF4DE1FF)]))),
                   ),
                 ],
               ),
@@ -211,8 +217,7 @@ class _GameScreenState extends State<GameScreen> {
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [iconBtn(Icons.arrow_back_rounded, AppColors.btnBlue, () => Navigator.of(context).pop()), iconBtn(Icons.pause_rounded, AppColors.btnPurple, _menu)]),
                     SizedBox(height: 12 * s),
                     title(),
-                    SizedBox(height: 10 * s),
-                    timerPill(),
+                    if (app.showTimer) ...[SizedBox(height: 10 * s), timerPill()],
                     SizedBox(height: 12 * s),
                     progressBar(),
                     SizedBox(height: 16 * s),
@@ -233,8 +238,7 @@ class _GameScreenState extends State<GameScreen> {
               children: [
                 iconBtn(Icons.arrow_back_rounded, AppColors.btnBlue, () => Navigator.of(context).pop()),
                 Expanded(child: Center(child: title())),
-                timerPill(),
-                SizedBox(width: 8 * s),
+                if (app.showTimer) ...[timerPill(), SizedBox(width: 8 * s)],
                 iconBtn(Icons.pause_rounded, AppColors.btnPurple, _menu),
               ],
             ),
@@ -255,7 +259,16 @@ class _GameScreenState extends State<GameScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          AnimatedBackground(top: theme.bg, bottom: theme.bg2, child: SafeArea(child: body)),
+          AnimatedBackground(top: SpaceColors.spaceTop, bottom: SpaceColors.spaceBottom(theme), accent: accent, child: SafeArea(child: body)),
+          if (game.bannerId > 0 && !game.isComplete)
+            Positioned.fill(
+              child: LevelBanner(
+                key: ValueKey<int>(game.bannerId),
+                level: level.levelNumber,
+                subtitle: (level.levelNumber - 1) % 100 == 0 ? 'WORLD ${WorldTheme.worldNumber(level.levelNumber)} · ${theme.name.toUpperCase()}' : diff.toUpperCase(),
+                color: accent,
+              ),
+            ),
           if (game.showCompleteOverlay)
             Positioned.fill(
               child: LevelCompleteOverlay(
@@ -270,7 +283,7 @@ class _GameScreenState extends State<GameScreen> {
                 onMap: _toMap,
               ),
             ),
-          if (game.isComplete) Positioned.fill(child: ConfettiBurst(key: ValueKey('${level.levelNumber}_${game.celebrateMs}'))),
+          if (game.isComplete && app.confettiOn) Positioned.fill(child: ConfettiBurst(key: ValueKey('${level.levelNumber}_${game.celebrateMs}'))),
         ],
       ),
     );

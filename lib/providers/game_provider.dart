@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/cell.dart';
 import '../models/level.dart';
 import '../models/patch.dart';
@@ -56,6 +57,9 @@ class GameProvider extends ChangeNotifier {
   int earnedStars = 0;
   bool newBest = false;
   int celebrateMs = 0;
+  int bannerId = 0; // bumps every time a level intro banner should play
+  int _errors = 0;
+  bool _halfSaid = false;
 
   Level? get level => _level;
   List<List<Cell>> get grid => _grid;
@@ -86,7 +90,7 @@ class GameProvider extends ChangeNotifier {
 
   // ───────────────────────── level lifecycle ─────────────────────────
 
-  void loadLevel(int n) {
+  void loadLevel(int n, {bool announce = true}) {
     _timer?.cancel();
     _token++;
     _level = LevelGenerator.generate(n);
@@ -103,13 +107,49 @@ class GameProvider extends ChangeNotifier {
     newBest = false;
     celebrateMs = 0;
     rejectMs = 0;
+    _errors = 0;
+    _halfSaid = false;
     _clearSel();
     _startTimer();
+    if (announce) _announce(n);
     notifyListeners();
   }
 
+  static const _intros = [
+    "Level %n. Let's go!",
+    'Level %n. You got this!',
+    'Here comes level %n.',
+    'Level %n. Show me your skills!',
+    'Level %n. Think before you drag.',
+    'Ready? Level %n.',
+  ];
+
+  /// Whoosh + spoken announcement at the start of every level.
+  void _announce(int n) {
+    bannerId++;
+    AudioService.instance.sfx(Sfx.start);
+    if (!app.introVoice) return;
+    String line;
+    if (n == 1) {
+      line = 'Welcome to Patches! Drag across the board to build blocks.';
+    } else if ((n - 1) % 100 == 0) {
+      line = 'Welcome to world ${WorldTheme.worldNumber(n)}, ${WorldTheme.of(n).name}!';
+    } else if (LevelGenerator.difficulty(n) != LevelGenerator.difficulty(n - 1)) {
+      line = 'Level $n. Difficulty up: ${LevelGenerator.difficulty(n)}.';
+    } else {
+      line = _intros[n % _intros.length].replaceAll('%n', '$n');
+    }
+    Future.delayed(const Duration(milliseconds: 450), () {
+      if (!_disposed) AudioService.instance.speak(line);
+    });
+  }
+
+  void _react(String line) {
+    if (app.reactVoice) AudioService.instance.speak(line);
+  }
+
   void restart() {
-    if (_level != null) loadLevel(_level!.levelNumber);
+    if (_level != null) loadLevel(_level!.levelNumber, announce: false);
   }
 
   bool nextLevel() {
@@ -246,6 +286,8 @@ class GameProvider extends ChangeNotifier {
       rejectMaxC = sel.maxC;
       AudioService.instance.sfx(Sfx.error);
       app.haptic(HapticFeedback.heavyImpact);
+      _errors++;
+      if (_errors % 3 == 0) _react(_errors % 6 == 0 ? 'Check the number inside the block.' : 'Not quite. Try again!');
       notifyListeners();
     }
   }
@@ -290,6 +332,10 @@ class GameProvider extends ChangeNotifier {
       app.haptic(HapticFeedback.mediumImpact);
     }
     _checkWin();
+    if (!_complete && !_halfSaid && progress >= 0.5) {
+      _halfSaid = true;
+      _react('Halfway there!');
+    }
     notifyListeners();
   }
 
@@ -371,6 +417,7 @@ class GameProvider extends ChangeNotifier {
     if (pick == null) return;
     hintsUsed++;
     AudioService.instance.sfx(Sfx.hint);
+    _react('Here is a hint.');
     app.haptic(HapticFeedback.mediumImpact);
     _place(pick.minRow, pick.maxRow, pick.minCol, pick.maxCol, _grid[pick.clueRow][pick.clueCol], quiet: true);
   }

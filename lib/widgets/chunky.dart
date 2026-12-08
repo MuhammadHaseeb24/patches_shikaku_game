@@ -106,7 +106,7 @@ class _ChunkyButtonState extends State<ChunkyButton> {
               right: 0,
               bottom: 0,
               height: h,
-              child: DecoratedBox(decoration: BoxDecoration(color: base.darken(0.2), borderRadius: br)),
+              child: DecoratedBox(decoration: BoxDecoration(color: base.darken(0.2), borderRadius: br, boxShadow: enabled ? [BoxShadow(color: base.o(0.45), blurRadius: 16, offset: const Offset(0, 6))] : null)),
             ),
             AnimatedPositioned(
               duration: const Duration(milliseconds: 70),

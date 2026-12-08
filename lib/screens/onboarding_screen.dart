@@ -7,7 +7,8 @@ import '../models/cell.dart';
 import '../providers/app_state.dart';
 import '../widgets/animated_background.dart';
 import '../widgets/chunky.dart';
-import 'home_screen.dart';
+import '../widgets/glass.dart';
+import 'main_shell.dart';
 
 class OnboardingScreen extends StatefulWidget {
   final bool replay;
@@ -21,12 +22,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pc = PageController();
   int _page = 0;
 
-  static const _titles = ['Drag to draw blocks', 'Match the numbers', 'Climb 10,000 levels'];
-  static const _bodies = [
-    'Press on a square and drag to any side – up, down, left or right. Let go and the block snaps into place if it is correct.',
-    'Every block must hold exactly one number, and its area must equal that number. A small icon tells you if it must be a square, wide or tall.',
-    'Fill the whole board to finish a level. Any correct arrangement wins. Earn stars and follow the road through six colourful worlds!',
+  static const _titles = ['Drag to build', 'Match the number', 'Climb the road'];
+  static const _subs = [
+    'Slide your finger across the board in any direction.',
+    'Each block holds one number. Its size must match it.',
+    '10,000 levels in 6 worlds. Fill the board, earn stars.',
   ];
+  static const _colors = [AppColors.btnBlue, AppColors.btnPink, AppColors.btnGreen];
 
   @override
   void dispose() {
@@ -35,37 +37,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _finish() {
-    final app = context.read<AppState>();
-    app.finishOnboarding();
+    context.read<AppState>().finishOnboarding();
     if (widget.replay) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushReplacement(fadeRoute(const HomeScreen()));
+      Navigator.of(context).pushReplacement(fadeRoute(const MainShell()));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = uiScale(context);
-    final theme = WorldTheme.all[_page];
     final last = _page == 2;
+    final color = _colors[_page];
     return Scaffold(
       body: AnimatedBackground(
-        top: theme.bg,
-        bottom: theme.bg2,
+        top: SpaceColors.spaceTop,
+        bottom: const Color(0xFF1D1658),
+        accent: color,
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 520),
               child: Column(
                 children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
-                      child: TextButton(
-                        onPressed: _finish,
-                        child: Text(widget.replay ? 'Close' : 'Skip', style: TextStyle(color: theme.dark ? Colors.white : AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15 * s)),
+                  SizedBox(
+                    height: 48 * s,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AnimatedOpacity(
+                        opacity: last ? 0 : 1,
+                        duration: const Duration(milliseconds: 200),
+                        child: TextButton(
+                          onPressed: last ? null : _finish,
+                          child: Text(widget.replay ? 'Close' : 'Skip', style: TextStyle(color: Colors.white.o(0.75), fontWeight: FontWeight.w800, fontSize: 15 * s)),
+                        ),
                       ),
                     ),
                   ),
@@ -74,9 +80,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       controller: _pc,
                       onPageChanged: (i) => setState(() => _page = i),
                       children: [
-                        _Page(title: _titles[0], body: _bodies[0], illustration: const _DragDemo()),
-                        _Page(title: _titles[1], body: _bodies[1], illustration: const _ClueDemo()),
-                        _Page(title: _titles[2], body: _bodies[2], illustration: const _RoadDemo()),
+                        _Page(title: _titles[0], sub: _subs[0], color: _colors[0], illustration: const _DragDemo()),
+                        _Page(title: _titles[1], sub: _subs[1], color: _colors[1], illustration: const _ClueDemo()),
+                        _Page(title: _titles[2], sub: _subs[2], color: _colors[2], illustration: const _RoadDemo()),
                       ],
                     ),
                   ),
@@ -87,18 +93,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 250),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: on ? 26 : 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: on ? Colors.white : Colors.white.o(0.5), borderRadius: BorderRadius.circular(5)),
+                        width: on ? 28 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: on ? color : Colors.white.o(0.25),
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: on ? [BoxShadow(color: color.o(0.7), blurRadius: 10)] : null,
+                        ),
                       );
                     }),
                   ),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(28 * s, 16 * s, 28 * s, 22 * s),
+                    padding: EdgeInsets.fromLTRB(28 * s, 18 * s, 28 * s, 22 * s),
                     child: ChunkyButton(
                       width: double.infinity,
                       height: 56 * s,
-                      color: last ? AppColors.btnGreen : AppColors.btnBlue,
+                      color: last ? AppColors.btnGreen : color,
                       onTap: () {
                         if (last) {
                           _finish();
@@ -121,37 +131,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
 class _Page extends StatelessWidget {
   final String title;
-  final String body;
+  final String sub;
+  final Color color;
   final Widget illustration;
-  const _Page({required this.title, required this.body, required this.illustration});
+  const _Page({required this.title, required this.sub, required this.color, required this.illustration});
 
   @override
   Widget build(BuildContext context) {
     final s = uiScale(context);
     return LayoutBuilder(builder: (context, c) {
-      final illH = math.min(300.0, c.maxHeight * 0.5);
-      return SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: 24 * s),
+      final tight = c.maxHeight < 430;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: 28 * s),
         child: Column(
           children: [
-            SizedBox(height: illH, width: double.infinity, child: illustration),
-            SizedBox(height: 14 * s),
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(20 * s),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(26),
-                boxShadow: [BoxShadow(color: Colors.black.o(0.12), blurRadius: 18, offset: const Offset(0, 8))],
-              ),
-              child: Column(
-                children: [
-                  Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 24 * s, fontWeight: FontWeight.w900, color: AppColors.ink)),
-                  SizedBox(height: 8 * s),
-                  Text(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 15 * s, height: 1.4, color: Colors.grey.shade700, fontWeight: FontWeight.w500)),
-                ],
-              ),
-            ),
+            Expanded(child: illustration),
+            SizedBox(height: tight ? 6 : 16 * s),
+            GlowText(title, size: (tight ? 24 : 30) * s, color: color, letterSpacing: 1, align: TextAlign.center),
+            SizedBox(height: 8 * s),
+            Text(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 15.5 * s, height: 1.4, color: Colors.white.o(0.78), fontWeight: FontWeight.w600)),
+            SizedBox(height: 8 * s),
           ],
         ),
       );

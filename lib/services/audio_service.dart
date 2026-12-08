@@ -2,11 +2,11 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
-enum Sfx { click, select, place, remove, error, hint, win, star }
+enum Sfx { click, select, place, remove, error, hint, win, star, start, swipe }
 
 /// Sound effects (generated .wav files), background music and a spoken
-/// "voice" announcer (text-to-speech). Every call is fail-safe: if audio is
-/// unavailable on a device the game simply continues silently.
+/// announcer (text-to-speech). Every call is fail-safe: if audio is
+/// unavailable the game simply continues silently.
 class AudioService {
   AudioService._();
   static final AudioService instance = AudioService._();
@@ -20,6 +20,9 @@ class AudioService {
   bool sfxOn = true;
   bool musicOn = true;
   bool voiceOn = true;
+  double sfxVol = 1.0;
+  double musicVol = 0.6;
+  double voiceVol = 1.0;
 
   Future<void> init() async {
     if (_ready) return;
@@ -48,20 +51,34 @@ class AudioService {
     try {
       _tts = FlutterTts();
       await _tts!.setLanguage('en-US');
-      await _tts!.setSpeechRate(0.46);
+      await _tts!.setSpeechRate(0.47);
       await _tts!.setPitch(1.12);
-      await _tts!.setVolume(1.0);
+      await _tts!.setVolume(voiceVol);
     } catch (e) {
       debugPrint('TTS init failed: $e');
     }
     if (musicOn) startMusic();
   }
 
-  void configure({required bool sound, required bool music, required bool voice}) {
+  void configure({
+    required bool sound,
+    required bool music,
+    required bool voice,
+    required double sfxVolume,
+    required double musicVolume,
+    required double voiceVolume,
+  }) {
     sfxOn = sound;
     voiceOn = voice;
     musicOn = music;
+    sfxVol = sfxVolume;
+    musicVol = musicVolume;
+    voiceVol = voiceVolume;
     if (!_ready) return;
+    try {
+      _music?.setVolume(musicVol * 0.5);
+      _tts?.setVolume(voiceVol);
+    } catch (_) {}
     if (music) {
       startMusic();
     } else {
@@ -77,7 +94,7 @@ class AudioService {
     final i = (_rr[s] ?? 0) % list.length;
     _rr[s] = i + 1;
     try {
-      list[i].play(AssetSource('sfx/${s.name}.wav'), volume: volume).catchError((Object e) {});
+      list[i].play(AssetSource('sfx/${s.name}.wav'), volume: (volume * sfxVol).clamp(0.0, 1.0).toDouble()).catchError((Object e) {});
     } catch (_) {}
   }
 
@@ -91,7 +108,7 @@ class AudioService {
         await m.resume();
         return;
       }
-      await m.play(AssetSource('music/bgm.wav'), volume: 0.28);
+      await m.play(AssetSource('music/bgm.wav'), volume: musicVol * 0.5);
     } catch (e) {
       debugPrint('Music failed: $e');
     }

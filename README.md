@@ -30,6 +30,17 @@ flutter run
 - Fill the whole board – **any valid arrangement wins** (you don't need to match one fixed solution).
 - 3 stars: no hints and under par time (cells × 3 s).
 
+## What's new in v2.1
+- **Bottom navigation bar** (Play · Levels · Style · Settings) with glowing animated tabs
+- **Futuristic neon UI**: space-grid / aurora backgrounds, glass cards, glowing text and buttons
+- **Announcer voice + whoosh on every level** ("Level 12. You got this!", world welcomes, difficulty-up calls,
+  halfway / mistake / hint reactions) + animated "LEVEL N" banner
+- **Daily Challenge** with a fire streak
+- **Style tab**: 4 board skins (Neon, Candy, Frost, Sunset), 3D depth (Soft/Normal/Deep), 3 backgrounds
+- **Settings tab**: separate sliders for effects / music / voice volume, level-intro voice, reactions,
+  vibration, timer, size label, confetti, replay tutorial, reset
+- **Cleaner onboarding**: 3 short animated pages
+
 ## Features
 - Perspective 3D board (custom projection, extruded blocks, drop/bounce, win wave, confetti)
 - 10,000 deterministic, always-solvable levels (`kMaxLevel` in `lib/core/constants.dart`), 4×4 up to 11×9 boards

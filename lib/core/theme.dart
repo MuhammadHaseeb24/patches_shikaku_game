@@ -71,3 +71,25 @@ class WorldTheme {
     return Color.lerp(a, b, t)!;
   }
 }
+
+/// Look of the 3D board. Index is stored in settings.
+class BoardSkin {
+  final String name;
+  final Color slabTop, sideA, sideB, tileA, tileB, edge;
+  final bool glow;
+  const BoardSkin(this.name, this.slabTop, this.sideA, this.sideB, this.tileA, this.tileB, this.edge, this.glow);
+
+  static const List<BoardSkin> all = [
+    BoardSkin('Neon', Color(0xFF121846), Color(0xFF2A3380), Color(0xFF0A0E2C), Color(0xFF1B2262), Color(0xFF151B56), Color(0xFF4DE1FF), true),
+    BoardSkin('Candy', Color(0xFFFFFFFF), Color(0xFFB9BEE6), Color(0xFF6E74B0), Color(0xFFF1F3FF), Color(0xFFE6EAFA), Color(0xFFFF6B8A), false),
+    BoardSkin('Frost', Color(0xFFEAF6FF), Color(0xFFBFE3FA), Color(0xFF7FB6DA), Color(0xFFDDEEFB), Color(0xFFD0E6F6), Color(0xFF4DA8FF), false),
+    BoardSkin('Sunset', Color(0xFF3A1E4D), Color(0xFF7A3C73), Color(0xFF2B1238), Color(0xFF4A2760), Color(0xFF42225A), Color(0xFFFF9F43), true),
+  ];
+}
+
+extension SpaceColors on WorldTheme {
+  static const Color spaceTop = Color(0xFF070A24);
+
+  /// Dark futuristic background bottom colour, tinted by the world colour.
+  static Color spaceBottom(WorldTheme t) => Color.lerp(const Color(0xFF191450), t.bg, 0.3)!;
+}

@@ -11,6 +11,19 @@ class StorageService {
   static const keyVoice = 'voice_enabled';
   static const keyHaptics = 'haptics_enabled';
   static const keyOnboarding = 'onboarding_done';
+  static const keySfxVol = 'sfx_vol';
+  static const keyMusicVol = 'music_vol';
+  static const keyVoiceVol = 'voice_vol';
+  static const keyIntroVoice = 'intro_voice';
+  static const keyReactVoice = 'react_voice';
+  static const keyShowTimer = 'show_timer';
+  static const keyShowSize = 'show_size';
+  static const keyConfetti = 'confetti_on';
+  static const keySkin = 'board_skin';
+  static const keyDepth = 'board_depth';
+  static const keyBgStyle = 'bg_style';
+  static const keyStreak = 'daily_streak';
+  static const keyDailyDone = 'daily_done_date';
 
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
@@ -18,6 +31,10 @@ class StorageService {
 
   static int getInt(String k, int def) => _p.getInt(k) ?? def;
   static Future<void> setInt(String k, int v) => _p.setInt(k, v);
+  static double getDouble(String k, double def) => _p.getDouble(k) ?? def;
+  static Future<void> setDouble(String k, double v) => _p.setDouble(k, v);
+  static String getStr(String k, String def) => _p.getString(k) ?? def;
+  static Future<void> setStr(String k, String v) => _p.setString(k, v);
   static bool getBool(String k, bool def) => _p.getBool(k) ?? def;
   static Future<void> setBool(String k, bool v) => _p.setBool(k, v);
 

@@ -5,9 +5,9 @@ import '../core/ui.dart';
 import '../providers/app_state.dart';
 import '../services/audio_service.dart';
 import '../widgets/animated_background.dart';
-import '../widgets/chunky.dart';
+import '../widgets/glass.dart';
 import '../widgets/logo.dart';
-import 'home_screen.dart';
+import 'main_shell.dart';
 import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -29,11 +29,18 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Future<void> _boot() async {
     final app = context.read<AppState>();
     await Future.wait([
-      AudioService.instance.init().then((_) => AudioService.instance.configure(sound: app.soundOn, music: app.musicOn, voice: app.voiceOn)),
+      AudioService.instance.init().then((_) => AudioService.instance.configure(
+            sound: app.soundOn,
+            music: app.musicOn,
+            voice: app.voiceOn,
+            sfxVolume: app.sfxVol,
+            musicVolume: app.musicVol,
+            voiceVolume: app.voiceVol,
+          )),
       Future.delayed(const Duration(milliseconds: 3300)),
     ]);
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(fadeRoute(app.onboardingDone ? const HomeScreen() : const OnboardingScreen()));
+    Navigator.of(context).pushReplacement(fadeRoute(app.onboardingDone ? const MainShell() : const OnboardingScreen()));
   }
 
   @override
@@ -45,12 +52,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final s = uiScale(context);
-    final theme = WorldTheme.all[5];
     const title = 'PATCHES';
     return Scaffold(
       body: AnimatedBackground(
-        top: const Color(0xFF3A2F9E),
-        bottom: theme.bg,
+        top: SpaceColors.spaceTop,
+        bottom: const Color(0xFF2A1F7A),
+        accent: const Color(0xFF4DE1FF),
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _c,
@@ -69,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         opacity: cl(t, 0.0, 1.0),
                         child: Transform.translate(
                           offset: Offset(0, (1 - t) * 30),
-                          child: OutlinedText(title[i], size: 46 * s, fill: AppColors.blocks[i % 5].lighten(0.12), stroke: AppColors.ink, strokeWidth: 9, letterSpacing: 3, shadow: const Offset(0, 6)),
+                          child: GlowText(title[i], size: 44 * s, color: AppColors.blocks[i % 5], letterSpacing: 4),
                         ),
                       );
                     }),

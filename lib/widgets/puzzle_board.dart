@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/cell.dart';
 import '../models/patch.dart';
+import '../providers/app_state.dart';
 import '../providers/game_provider.dart';
 import 'chunky.dart';
 
@@ -18,10 +19,10 @@ class BoardGeo {
   late final Matrix4 pre;
   late final List<double> _inv; // inverse homography of the z = 0 plane
 
-  BoardGeo(this.size, this.rows, this.cols) {
-    tilt = 0.52;
+  BoardGeo(this.size, this.rows, this.cols, double tiltValue) {
+    tilt = tiltValue;
     final cw = size.width * 0.86 / cols;
-    final ch = size.height * 0.88 / (rows * 0.87);
+    final ch = size.height * 0.88 / (rows * math.cos(tilt) * 1.0 + 0.02);
     cell = math.min(cw, ch);
     w = cell * cols;
     h = cell * rows;
@@ -94,11 +95,13 @@ class _PuzzleBoardState extends State<PuzzleBoard> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final game = context.watch<GameProvider>();
+    final app = context.watch<AppState>();
     final level = game.level;
     if (level == null) return const SizedBox.shrink();
+    final skin = BoardSkin.all[app.skin % BoardSkin.all.length];
 
     return LayoutBuilder(builder: (context, c) {
-      final geo = BoardGeo(Size(c.maxWidth, c.maxHeight), level.rows, level.cols);
+      final geo = BoardGeo(Size(c.maxWidth, c.maxHeight), level.rows, level.cols, app.tilt);
       return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
@@ -125,7 +128,7 @@ class _PuzzleBoardState extends State<PuzzleBoard> with SingleTickerProviderStat
           game.cancelDrag();
         },
         child: SizedBox.expand(
-          child: CustomPaint(painter: _BoardPainter(game, geo, Listenable.merge([game, _frame]))),
+          child: CustomPaint(painter: _BoardPainter(game, geo, skin, app.showSize, Listenable.merge([game, _frame]))),
         ),
       );
     });
@@ -135,8 +138,10 @@ class _PuzzleBoardState extends State<PuzzleBoard> with SingleTickerProviderStat
 class _BoardPainter extends CustomPainter {
   final GameProvider game;
   final BoardGeo geo;
+  final BoardSkin skin;
+  final bool showSize;
 
-  _BoardPainter(this.game, this.geo, Listenable repaint) : super(repaint: repaint);
+  _BoardPainter(this.game, this.geo, this.skin, this.showSize, Listenable repaint) : super(repaint: repaint);
 
   void _z(Canvas canvas, double z, void Function() draw) {
     canvas.save();
@@ -179,20 +184,37 @@ class _BoardPainter extends CustomPainter {
     // slab body (extruded away from the camera)
     const n = 7;
     for (int k = n; k >= 1; k--) {
-      final col = Color.lerp(const Color(0xFFB9BEE6), const Color(0xFF6E74B0), k / n)!;
+      final col = Color.lerp(skin.sideA, skin.sideB, k / n)!;
       _z(canvas, slab * k / n, () => canvas.drawRRect(slabR, Paint()..color = col));
     }
 
     // top face with tiles
     _z(canvas, 0, () {
-      canvas.drawRRect(slabR, Paint()..color = Colors.white);
+      canvas.drawRRect(slabR, Paint()..color = skin.slabTop);
+      if (skin.glow) {
+        canvas.drawRRect(
+          slabR,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cs * 0.12
+            ..color = skin.edge.o(0.55)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, cs * 0.12),
+        );
+        canvas.drawRRect(
+          slabR,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cs * 0.035
+            ..color = skin.edge,
+        );
+      }
       for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
           final tile = RRect.fromRectAndRadius(
             Rect.fromLTWH(c * cs, r * cs, cs, cs).deflate(cs * 0.05),
             Radius.circular(cs * 0.18),
           );
-          canvas.drawRRect(tile, Paint()..color = (r + c) % 2 == 0 ? const Color(0xFFF1F3FF) : const Color(0xFFE6EAFA));
+          canvas.drawRRect(tile, Paint()..color = (r + c) % 2 == 0 ? skin.tileA : skin.tileB);
         }
       }
     });
@@ -261,6 +283,16 @@ class _BoardPainter extends CustomPainter {
     final rect = Rect.fromLTWH(p.minCol * cs, p.minRow * cs, p.width * cs, p.height * cs).deflate(inset);
     final rr = RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.26));
 
+    if (skin.glow) {
+      _z(canvas, 0, () {
+        canvas.drawRRect(
+          rr.inflate(cs * 0.04),
+          Paint()
+            ..color = base.o(0.5)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, cs * 0.16),
+        );
+      });
+    }
     if (lift > 0.5) {
       _z(canvas, 0, () {
         canvas.drawRRect(
@@ -357,7 +389,7 @@ class _BoardPainter extends CustomPainter {
           ..color = border,
       );
     });
-    if (s.area > 1) {
+    if (showSize && s.area > 1) {
       _z(canvas, -cs * 0.55, () {
         final c = rect.center;
         final label = '${s.width}×${s.height} = ${s.area}';
