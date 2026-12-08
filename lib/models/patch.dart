@@ -11,6 +11,7 @@ class Patch {
   final int colorId;
   final int clueRow;
   final int clueCol;
+  final int createdMs; // used for the drop animation
 
   Patch({
     required this.id,
@@ -23,15 +24,14 @@ class Patch {
     required this.colorId,
     required this.clueRow,
     required this.clueCol,
+    this.createdMs = 0,
   });
 
   int get width => maxCol - minCol + 1;
   int get height => maxRow - minRow + 1;
   int get area => width * height;
 
-  bool contains(int row, int col) {
-    return row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
-  }
+  bool contains(int row, int col) => row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
 
   bool isValidShape() {
     switch (shape) {
@@ -46,7 +46,5 @@ class Patch {
     }
   }
 
-  bool isValid() {
-    return area == clueNumber && isValidShape();
-  }
+  bool isValid() => area == clueNumber && isValidShape();
 }

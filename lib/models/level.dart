@@ -6,7 +6,8 @@ class Level {
   final int rows;
   final int cols;
   final List<List<Cell>> grid;
-  final List<Patch> solutionPatches; // for validation / hints if needed
+  final List<Patch> solutionPatches; // used for hints
+  final int parSeconds; // time for 3 stars
 
   Level({
     required this.levelNumber,
@@ -14,6 +15,7 @@ class Level {
     required this.cols,
     required this.grid,
     required this.solutionPatches,
+    required this.parSeconds,
   });
 
   Cell cellAt(int r, int c) => grid[r][c];

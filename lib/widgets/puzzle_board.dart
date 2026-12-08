@@ -1,7 +1,70 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
-import '../providers/game_provider.dart';
+import '../core/theme.dart';
 import '../models/cell.dart';
+import '../models/patch.dart';
+import '../providers/game_provider.dart';
+import 'chunky.dart';
+
+/// Geometry + 3D projection of the board (perspective camera tilted over a
+/// flat board). Used both for painting and for turning touches back into
+/// board cells.
+class BoardGeo {
+  final Size size;
+  final int rows, cols;
+  late final double cell, w, h, tilt, dist;
+  late final Matrix4 pre;
+  late final List<double> _inv; // inverse homography of the z = 0 plane
+
+  BoardGeo(this.size, this.rows, this.cols) {
+    tilt = 0.52;
+    final cw = size.width * 0.86 / cols;
+    final ch = size.height * 0.88 / (rows * 0.87);
+    cell = math.min(cw, ch);
+    w = cell * cols;
+    h = cell * rows;
+    dist = math.max(w, h) * 2.6;
+    final persp = Matrix4.identity()..setEntry(3, 2, 1 / dist);
+    pre = Matrix4.translationValues(size.width / 2, size.height / 2, 0) * persp * Matrix4.rotationX(-tilt);
+
+    final s = at(0).storage; // column-major
+    final a = s[0], b = s[4], c = s[12];
+    final d = s[1], e = s[5], f = s[13];
+    final g = s[3], hh = s[7], i = s[15];
+    final det = a * (e * i - f * hh) - b * (d * i - f * g) + c * (d * hh - e * g);
+    final k = det == 0 ? 0.0 : 1.0 / det;
+    _inv = [
+      (e * i - f * hh) * k, (c * hh - b * i) * k, (b * f - c * e) * k,
+      (f * g - d * i) * k, (a * i - c * g) * k, (c * d - a * f) * k,
+      (d * hh - e * g) * k, (b * g - a * hh) * k, (a * e - b * d) * k,
+    ];
+  }
+
+  /// Transform that puts board-plane coordinates (0..w, 0..h) at height [z]
+  /// above the board (negative z = towards the camera).
+  Matrix4 at(double z) => pre * Matrix4.translationValues(-w / 2, -h / 2, z);
+
+  /// Screen point → board cell, or null if outside (unless [clamp]).
+  (int, int)? cellAt(Offset p, {bool clamp = false}) {
+    final X = _inv[0] * p.dx + _inv[1] * p.dy + _inv[2];
+    final Y = _inv[3] * p.dx + _inv[4] * p.dy + _inv[5];
+    final W = _inv[6] * p.dx + _inv[7] * p.dy + _inv[8];
+    if (W == 0) return null;
+    final x = X / W;
+    final y = Y / W;
+    var c = (x / cell).floor();
+    var r = (y / cell).floor();
+    if (clamp) {
+      c = cli(c, 0, cols - 1);
+      r = cli(r, 0, rows - 1);
+    } else if (r < 0 || r >= rows || c < 0 || c >= cols) {
+      return null;
+    }
+    return (r, c);
+  }
+}
 
 class PuzzleBoard extends StatefulWidget {
   const PuzzleBoard({super.key});
@@ -10,290 +73,308 @@ class PuzzleBoard extends StatefulWidget {
   State<PuzzleBoard> createState() => _PuzzleBoardState();
 }
 
-class _PuzzleBoardState extends State<PuzzleBoard> {
+class _PuzzleBoardState extends State<PuzzleBoard> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final ValueNotifier<int> _frame = ValueNotifier<int>(0);
+  int? _pointer;
+
   @override
-  Widget build(BuildContext context) {
-    return Consumer<GameProvider>(
-      builder: (context, game, _) {
-        if (game.level == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final size = constraints.biggest;
-            // Leave a little padding
-            final available = size.shortestSide - 24;
-            final cellSize = available / game.cols;
-            final boardWidth = cellSize * game.cols;
-            final boardHeight = cellSize * game.rows;
-
-            return Center(
-              child: Container(
-                width: boardWidth,
-                height: boardHeight,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 20,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: GestureDetector(
-                    onPanStart: (details) {
-                      final pos = _cellFromOffset(details.localPosition, cellSize, game);
-                      if (pos != null) game.startDrag(pos.$1, pos.$2);
-                    },
-                    onPanUpdate: (details) {
-                      final pos = _cellFromOffset(details.localPosition, cellSize, game);
-                      if (pos != null) game.updateDrag(pos.$1, pos.$2);
-                    },
-                    onPanEnd: (_) => game.endDrag(),
-                    onTapUp: (details) {
-                      final pos = _cellFromOffset(details.localPosition, cellSize, game);
-                      if (pos != null) game.tapCell(pos.$1, pos.$2);
-                    },
-                    child: CustomPaint(
-                      size: Size(boardWidth, boardHeight),
-                      painter: _BoardPainter(
-                        game: game,
-                        cellSize: cellSize,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
+  void initState() {
+    super.initState();
+    _ticker = createTicker((_) => _frame.value++)..start();
   }
 
-  (int, int)? _cellFromOffset(Offset offset, double cellSize, GameProvider game) {
-    final c = (offset.dx / cellSize).floor();
-    final r = (offset.dy / cellSize).floor();
-    if (r < 0 || r >= game.rows || c < 0 || c >= game.cols) return null;
-    return (r, c);
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _frame.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.watch<GameProvider>();
+    final level = game.level;
+    if (level == null) return const SizedBox.shrink();
+
+    return LayoutBuilder(builder: (context, c) {
+      final geo = BoardGeo(Size(c.maxWidth, c.maxHeight), level.rows, level.cols);
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (_pointer != null) return;
+          final cell = geo.cellAt(e.localPosition);
+          if (cell != null) {
+            _pointer = e.pointer;
+            game.startDrag(cell.$1, cell.$2);
+          }
+        },
+        onPointerMove: (e) {
+          if (e.pointer != _pointer) return;
+          final cell = geo.cellAt(e.localPosition, clamp: true);
+          if (cell != null) game.updateDrag(cell.$1, cell.$2);
+        },
+        onPointerUp: (e) {
+          if (e.pointer != _pointer) return;
+          _pointer = null;
+          game.endDrag();
+        },
+        onPointerCancel: (e) {
+          if (e.pointer != _pointer) return;
+          _pointer = null;
+          game.cancelDrag();
+        },
+        child: SizedBox.expand(
+          child: CustomPaint(painter: _BoardPainter(game, geo, Listenable.merge([game, _frame]))),
+        ),
+      );
+    });
   }
 }
 
 class _BoardPainter extends CustomPainter {
   final GameProvider game;
-  final double cellSize;
+  final BoardGeo geo;
 
-  _BoardPainter({required this.game, required this.cellSize});
+  _BoardPainter(this.game, this.geo, Listenable repaint) : super(repaint: repaint);
 
-  // Soft LinkedIn-style pastels
-  static const List<Color> softColors = [
-    Color(0xFFF8A5A5), // soft coral / pink-red
-    Color(0xFFF7D794), // soft warm yellow
-    Color(0xFF82E0AA), // soft mint
-    Color(0xFF85C1E9), // soft sky blue
-    Color(0xFFD2B4DE), // soft purple
-  ];
+  void _z(Canvas canvas, double z, void Function() draw) {
+    canvas.save();
+    canvas.transform(geo.at(z).storage);
+    draw();
+    canvas.restore();
+  }
 
-  static const List<Color> strongColors = [
-    Color(0xFFE74C3C),
-    Color(0xFFF39C12),
-    Color(0xFF27AE60),
-    Color(0xFF2980B9),
-    Color(0xFF8E44AD),
-  ];
+  void _text(Canvas canvas, String s, Offset center, double size, Color color, {FontWeight weight = FontWeight.w900}) {
+    final tp = TextPainter(
+      text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: weight, height: 1.0)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final grid = game.grid;
-    final rows = game.rows;
-    final cols = game.cols;
+    final level = game.level;
+    if (level == null) return;
+    final cs = geo.cell;
+    final rows = geo.rows, cols = geo.cols;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final slab = cs * 0.34;
+    final depth = cs * 0.26;
+    final pad = cs * 0.2;
+    final boardRect = Rect.fromLTWH(0, 0, geo.w, geo.h).inflate(pad);
+    final slabR = RRect.fromRectAndRadius(boardRect, Radius.circular(cs * 0.45));
 
-    // Clean white background
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
-
-    // Draw active (locked) patches
-    for (final patch in game.activePatches.values) {
-      final colorIndex = patch.colorId % softColors.length;
-      final fillColor = softColors[colorIndex];
-      final borderColor = strongColors[colorIndex].withOpacity(0.55);
-
-      final rect = Rect.fromLTWH(
-        patch.minCol * cellSize + 3,
-        patch.minRow * cellSize + 3,
-        (patch.maxCol - patch.minCol + 1) * cellSize - 6,
-        (patch.maxRow - patch.minRow + 1) * cellSize - 6,
-      );
-
-      final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(12));
-
-      // Soft fill
-      canvas.drawRRect(rrect, Paint()..color = fillColor);
-
-      // Subtle border
+    // ground shadow
+    _z(canvas, slab + cs * 0.3, () {
       canvas.drawRRect(
-        rrect,
+        slabR.inflate(cs * 0.1),
         Paint()
-          ..color = borderColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8,
+          ..color = Colors.black.o(0.28)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, cs * 0.35),
       );
+    });
+
+    // slab body (extruded away from the camera)
+    const n = 7;
+    for (int k = n; k >= 1; k--) {
+      final col = Color.lerp(const Color(0xFFB9BEE6), const Color(0xFF6E74B0), k / n)!;
+      _z(canvas, slab * k / n, () => canvas.drawRRect(slabR, Paint()..color = col));
     }
 
-    // Live selection preview while dragging
-    if (game.isDragging &&
-        game.selStartRow != null &&
-        game.selEndRow != null) {
-      final r0 = game.selStartRow!;
-      final c0 = game.selStartCol!;
-      final r1 = game.selEndRow!;
-      final c1 = game.selEndCol!;
-
-      final minR = r0 < r1 ? r0 : r1;
-      final maxR = r0 > r1 ? r0 : r1;
-      final minC = c0 < c1 ? c0 : c1;
-      final maxC = c0 > c1 ? c0 : c1;
-
-      // Try to detect if this selection would be valid (has exactly one clue)
-      int clueCount = 0;
-      int? colorId;
-      for (int r = minR; r <= maxR; r++) {
-        for (int c = minC; c <= maxC; c++) {
-          if (grid[r][c].hasClue) {
-            clueCount++;
-            colorId = grid[r][c].colorId;
-          }
+    // top face with tiles
+    _z(canvas, 0, () {
+      canvas.drawRRect(slabR, Paint()..color = Colors.white);
+      for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+          final tile = RRect.fromRectAndRadius(
+            Rect.fromLTWH(c * cs, r * cs, cs, cs).deflate(cs * 0.05),
+            Radius.circular(cs * 0.18),
+          );
+          canvas.drawRRect(tile, Paint()..color = (r + c) % 2 == 0 ? const Color(0xFFF1F3FF) : const Color(0xFFE6EAFA));
         }
       }
+    });
 
-      final area = (maxR - minR + 1) * (maxC - minC + 1);
-      final isPotentialValid = clueCount == 1 &&
-          colorId != null &&
-          grid[minR][minC].clueNumber == null; // just visual
-
-      Color previewColor;
-      if (clueCount == 1 && colorId != null) {
-        previewColor = softColors[colorId % softColors.length].withOpacity(0.55);
-      } else {
-        previewColor = Colors.blue.withOpacity(0.18);
-      }
-
-      final selRect = Rect.fromLTWH(
-        minC * cellSize + 3,
-        minR * cellSize + 3,
-        (maxC - minC + 1) * cellSize - 6,
-        (maxR - minR + 1) * cellSize - 6,
-      );
-
-      final selRRect = RRect.fromRectAndRadius(selRect, const Radius.circular(12));
-
-      canvas.drawRRect(selRRect, Paint()..color = previewColor);
-
-      canvas.drawRRect(
-        selRRect,
-        Paint()
-          ..color = clueCount == 1 ? strongColors[(colorId ?? 0) % 5].withOpacity(0.7) : Colors.blueAccent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
-      );
-    }
-
-    // Very subtle grid lines (LinkedIn style – almost invisible)
-    final linePaint = Paint()
-      ..color = const Color(0xFFE8ECF0)
-      ..strokeWidth = 1.0;
-
-    for (int r = 0; r <= rows; r++) {
-      final y = r * cellSize;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
-    }
-    for (int c = 0; c <= cols; c++) {
-      final x = c * cellSize;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), linePaint);
-    }
-
-    // Draw clue numbers
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
-
+    // clue tokens that are not covered yet (sit on the floor)
     for (int r = 0; r < rows; r++) {
       for (int c = 0; c < cols; c++) {
-        final cell = grid[r][c];
-        if (!cell.hasClue) continue;
-
-        final cx = c * cellSize + cellSize / 2;
-        final cy = r * cellSize + cellSize / 2;
-
-        final colorIndex = cell.colorId % strongColors.length;
-        final numberColor = strongColors[colorIndex];
-
-        // If this cell is already covered by a patch, make the number slightly bolder / darker
-        final isCovered = cell.patchId != null;
-
-        // Number
-        textPainter.text = TextSpan(
-          text: '${cell.clueNumber}',
-          style: TextStyle(
-            color: numberColor,
-            fontWeight: FontWeight.w800,
-            fontSize: cellSize * 0.38,
-            height: 1.0,
-          ),
-        );
-        textPainter.layout();
-        textPainter.paint(
-          canvas,
-          Offset(cx - textPainter.width / 2, cy - textPainter.height / 2),
-        );
-
-        // Small shape indicator (tiny icon under the number if constrained)
-        if (cell.shape != ShapeConstraint.none) {
-          final iconPaint = Paint()
-            ..color = numberColor.withOpacity(0.7)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6;
-
-          final iconSize = cellSize * 0.13;
-          final iconY = cy + cellSize * 0.28;
-
-          switch (cell.shape) {
-            case ShapeConstraint.square:
-              canvas.drawRect(
-                Rect.fromCenter(center: Offset(cx, iconY), width: iconSize, height: iconSize),
-                iconPaint,
-              );
-              break;
-            case ShapeConstraint.wide:
-              canvas.drawRect(
-                Rect.fromCenter(
-                  center: Offset(cx, iconY),
-                  width: iconSize * 1.7,
-                  height: iconSize * 0.65,
-                ),
-                iconPaint,
-              );
-              break;
-            case ShapeConstraint.tall:
-              canvas.drawRect(
-                Rect.fromCenter(
-                  center: Offset(cx, iconY),
-                  width: iconSize * 0.65,
-                  height: iconSize * 1.7,
-                ),
-                iconPaint,
-              );
-              break;
-            default:
-              break;
-          }
-        }
+        final cell = game.grid[r][c];
+        if (cell.hasClue && cell.patchId == null) _token(canvas, cell, -cs * 0.04, cs);
       }
+    }
+
+    // patches, far rows first so nearer ones overlap them correctly
+    final patches = game.activePatches.values.toList()
+      ..sort((a, b) {
+        final m = a.maxRow.compareTo(b.maxRow);
+        return m != 0 ? m : a.minRow.compareTo(b.minRow);
+      });
+
+    final celebrating = game.isComplete;
+    final ct = celebrating ? (now - game.celebrateMs) / 1000.0 : 0.0;
+
+    for (final p in patches) {
+      double lift = 0;
+      final age = (now - p.createdMs) / 520.0;
+      if (age < 1) lift += cs * 1.3 * (1 - Curves.bounceOut.transform(cl(age, 0.0, 1.0)));
+      if (celebrating && ct < 4) {
+        final wave = math.sin(ct * 7 - (p.minRow + p.minCol) * 0.55) * 0.5 + 0.5;
+        lift += wave * cs * 0.35 * (1 - ct / 4);
+      }
+      _patch(canvas, p, lift, depth, cs);
+      final cell = game.grid[p.clueRow][p.clueCol];
+      _token(canvas, cell, -(lift + depth + cs * 0.02), cs);
+    }
+
+    // live selection
+    final sel = game.currentSelection();
+    if (game.isDragging && sel != null) _selection(canvas, sel, cs);
+
+    // rejected selection flash
+    final rp = (now - game.rejectMs) / 500.0;
+    if (game.rejectMs > 0 && rp >= 0 && rp < 1) {
+      final shake = math.sin(rp * 30) * cs * 0.07 * (1 - rp);
+      _z(canvas, -cs * 0.1, () {
+        final r = RRect.fromRectAndRadius(
+          Rect.fromLTWH(game.rejectMinC * cs + shake, game.rejectMinR * cs,
+                  (game.rejectMaxC - game.rejectMinC + 1) * cs, (game.rejectMaxR - game.rejectMinR + 1) * cs)
+              .deflate(cs * 0.07),
+          Radius.circular(cs * 0.25),
+        );
+        canvas.drawRRect(r, Paint()..color = const Color(0xFFFF4D4D).o(0.4 * (1 - rp)));
+        canvas.drawRRect(
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cs * 0.07
+            ..color = const Color(0xFFFF4D4D).o(1 - rp),
+        );
+      });
+    }
+  }
+
+  void _patch(Canvas canvas, Patch p, double lift, double depth, double cs) {
+    final base = AppColors.blocks[p.colorId % 5];
+    final inset = cs * 0.07;
+    final rect = Rect.fromLTWH(p.minCol * cs, p.minRow * cs, p.width * cs, p.height * cs).deflate(inset);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.26));
+
+    if (lift > 0.5) {
+      _z(canvas, 0, () {
+        canvas.drawRRect(
+          rr,
+          Paint()
+            ..color = Colors.black.o(cl(0.22 * lift / cs, 0.05, 0.3))
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, cs * 0.18),
+        );
+      });
+    } else {
+      _z(canvas, 0, () => canvas.drawRRect(rr.shift(Offset(0, cs * 0.03)), Paint()..color = Colors.black.o(0.14)));
+    }
+
+    const n = 6;
+    for (int k = 0; k < n; k++) {
+      final side = Color.lerp(base.darken(0.28), base.darken(0.14), k / n)!;
+      _z(canvas, -(lift + depth * k / n), () => canvas.drawRRect(rr, Paint()..color = side));
+    }
+    _z(canvas, -(lift + depth), () {
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [base.lighten(0.1), base],
+          ).createShader(rect),
+      );
+      canvas.drawRRect(
+        rr.deflate(cs * 0.05),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cs * 0.045
+          ..color = Colors.white.o(0.35),
+      );
+    });
+  }
+
+  void _token(Canvas canvas, Cell cell, double z, double cs) {
+    _z(canvas, z, () {
+      final cx = (cell.col + 0.5) * cs;
+      final cy = (cell.row + 0.5) * cs;
+      final r = cs * 0.33;
+      final color = AppColors.blocks[cell.colorId % 5];
+      canvas.drawCircle(Offset(cx, cy + cs * 0.035), r, Paint()..color = Colors.black.o(0.2));
+      canvas.drawCircle(Offset(cx, cy), r, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        Offset(cx, cy),
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cs * 0.05
+          ..color = color.darken(0.04),
+      );
+      final hasShape = cell.shape != ShapeConstraint.none;
+      _text(canvas, '${cell.clueNumber}', Offset(cx, cy - (hasShape ? cs * 0.07 : 0)), cs * 0.34, color.darken(0.25));
+      if (hasShape) {
+        drawShapeIcon(canvas, cell.shape, Offset(cx, cy + cs * 0.19), cs * 0.1, color.darken(0.2));
+      }
+    });
+  }
+
+  void _selection(Canvas canvas, SelectionEval s, double cs) {
+    final clueColor = s.clue == null ? AppColors.btnBlue : AppColors.blocks[s.clue!.colorId % 5];
+    final Color fill;
+    final Color border;
+    if (s.valid) {
+      fill = clueColor.o(0.75);
+      border = clueColor.darken(0.2);
+    } else if (s.clueCount == 1) {
+      fill = AppColors.btnOrange.o(0.3);
+      border = AppColors.btnOrange;
+    } else {
+      fill = AppColors.btnBlue.o(0.25);
+      border = AppColors.btnBlue;
+    }
+    final rect = Rect.fromLTWH(s.minC * cs, s.minR * cs, s.width * cs, s.height * cs).deflate(cs * 0.07);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(cs * 0.26));
+    _z(canvas, -cs * 0.2, () {
+      if (s.valid) {
+        canvas.drawRRect(
+          rr,
+          Paint()
+            ..color = clueColor.o(0.6)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, cs * 0.2),
+        );
+      }
+      canvas.drawRRect(rr, Paint()..color = fill);
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cs * 0.08
+          ..color = border,
+      );
+    });
+    if (s.area > 1) {
+      _z(canvas, -cs * 0.55, () {
+        final c = rect.center;
+        final label = '${s.width}×${s.height} = ${s.area}';
+        final tp = TextPainter(
+          text: TextSpan(text: label, style: TextStyle(color: Colors.white, fontSize: cs * 0.28, fontWeight: FontWeight.w800)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final pill = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: c, width: tp.width + cs * 0.4, height: tp.height + cs * 0.22),
+          Radius.circular(cs * 0.3),
+        );
+        canvas.drawRRect(pill, Paint()..color = (s.valid ? AppColors.btnGreen : AppColors.ink).o(0.92));
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      });
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BoardPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _BoardPainter old) => true;
 }

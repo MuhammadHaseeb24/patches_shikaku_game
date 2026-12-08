@@ -1,168 +1,107 @@
 import 'dart:math';
 import '../models/cell.dart';
-import '../models/patch.dart';
 import '../models/level.dart';
+import '../models/patch.dart';
+
+class _Cfg {
+  final List<List<int>> sizes; // [rows, cols]
+  final int maxArea;
+  final double shapeChance;
+  const _Cfg(this.sizes, this.maxArea, this.shapeChance);
+}
 
 class LevelGenerator {
-  /// Deterministic generation based on level number.
+  static String difficulty(int n) {
+    if (n <= 100) return 'Easy';
+    if (n <= 800) return 'Medium';
+    if (n <= 3500) return 'Hard';
+    if (n <= 8500) return 'Expert';
+    return 'Master';
+  }
+
+  static _Cfg _cfgFor(int n) {
+    if (n <= 30) return const _Cfg([[4, 4]], 6, 0.90);
+    if (n <= 100) return const _Cfg([[5, 4], [5, 5]], 7, 0.85);
+    if (n <= 300) return const _Cfg([[6, 5], [6, 6]], 8, 0.75);
+    if (n <= 800) return const _Cfg([[6, 6], [7, 6]], 9, 0.65);
+    if (n <= 1800) return const _Cfg([[7, 6], [7, 7], [8, 6]], 10, 0.55);
+    if (n <= 3500) return const _Cfg([[8, 7], [8, 8]], 11, 0.45);
+    if (n <= 6000) return const _Cfg([[9, 7], [9, 8], [8, 8]], 12, 0.35);
+    if (n <= 8500) return const _Cfg([[9, 9], [10, 8]], 12, 0.25);
+    return const _Cfg([[10, 9], [10, 10], [11, 9]], 14, 0.15);
+  }
+
+  /// Deterministic generation: the same level number always gives the same
+  /// puzzle, and every puzzle is guaranteed solvable (it is built from a
+  /// real tiling of the board).
   static Level generate(int levelNumber) {
-    final random = Random(levelNumber);
+    final rnd = Random(levelNumber * 7919 + 17);
+    final cfg = _cfgFor(levelNumber);
+    final size = cfg.sizes[rnd.nextInt(cfg.sizes.length)];
+    final rows = size[0];
+    final cols = size[1];
 
-    // Determine grid size and difficulty parameters from level ranges
-    late int rows, cols;
-    late double shapeIconChance; // probability a clue gets a shape constraint
-    late int minArea, maxArea;
+    final occupied = List.generate(rows, (_) => List<bool>.filled(cols, false));
+    final patches = <Patch>[];
+    var nextId = 0;
 
-    if (levelNumber <= 100) {
-      // Beginner
-      final use5 = random.nextBool();
-      rows = use5 ? 5 : 4;
-      cols = use5 ? 5 : 4;
-      shapeIconChance = 0.80;
-      minArea = 2;
-      maxArea = 8;
-    } else if (levelNumber <= 1000) {
-      // Medium
-      rows = 6;
-      cols = 6;
-      shapeIconChance = 0.55;
-      minArea = 2;
-      maxArea = 10;
-    } else if (levelNumber <= 5000) {
-      // Hard
-      final use8 = random.nextBool();
-      rows = use8 ? 8 : 7;
-      cols = use8 ? 8 : 7;
-      shapeIconChance = 0.30;
-      minArea = 3;
-      maxArea = 12;
-    } else {
-      // Expert
-      final use10 = random.nextBool();
-      rows = use10 ? 10 : 9;
-      cols = use10 ? 10 : 9;
-      shapeIconChance = 0.12;
-      minArea = 2;
-      maxArea = 12;
-    }
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        if (occupied[r][c]) continue;
 
-    // Create empty occupancy grid (false = free)
-    final occupied = List.generate(rows, (_) => List.filled(cols, false));
-
-    final List<_Rect> rects = [];
-    final List<Patch> patches = [];
-    int nextPatchId = 0;
-
-    // Recursive partition
-    void partition(int r0, int r1, int c0, int c1) {
-      final h = r1 - r0 + 1;
-      final w = c1 - c0 + 1;
-      final area = h * w;
-
-      if (area == 0) return;
-
-      // Decide whether to place a single rectangle here or split further
-      bool canPlace = area >= minArea && area <= maxArea;
-
-      // Prefer placing when the region is small enough or randomly
-      final forcePlace = area <= maxArea && (area <= 4 || random.nextDouble() < 0.55);
-
-      if (canPlace && forcePlace) {
-        // Place one rectangle covering the whole region
-        final shape = _pickShape(w, h, shapeIconChance, random);
-        final clueR = r0 + random.nextInt(h);
-        final clueC = c0 + random.nextInt(w);
-        final colorId = random.nextInt(5); // 5 pastel colors
-
-        final rect = _Rect(r0, r1, c0, c1, area, shape, clueR, clueC, colorId);
-        rects.add(rect);
-
-        for (int r = r0; r <= r1; r++) {
-          for (int c = c0; c <= c1; c++) {
-            occupied[r][c] = true;
+        final cands = <List<int>>[];
+        final all = <List<int>>[];
+        int limitW = cols - c;
+        for (int h = 1; r + h <= rows; h++) {
+          int run = 0;
+          while (c + run < cols && !occupied[r + h - 1][c + run]) {
+            run++;
+          }
+          if (run < limitW) limitW = run;
+          if (limitW == 0) break;
+          for (int w = 1; w <= limitW; w++) {
+            final area = w * h;
+            if (area > cfg.maxArea) break;
+            all.add([w, h]);
+            if (area >= 2) cands.add([w, h]);
           }
         }
 
+        final pool = cands.isNotEmpty ? cands : all;
+        final pick = _pick(pool, rnd);
+        final w = pick[0];
+        final h = pick[1];
+
+        for (int rr = r; rr < r + h; rr++) {
+          for (int cc = c; cc < c + w; cc++) {
+            occupied[rr][cc] = true;
+          }
+        }
+
+        final area = w * h;
+        var shape = ShapeConstraint.none;
+        if (area > 1 && rnd.nextDouble() < cfg.shapeChance) {
+          shape = w == h
+              ? ShapeConstraint.square
+              : (w > h ? ShapeConstraint.wide : ShapeConstraint.tall);
+        }
+
         patches.add(Patch(
-          id: nextPatchId++,
-          minRow: r0,
-          maxRow: r1,
-          minCol: c0,
-          maxCol: c1,
+          id: nextId++,
+          minRow: r,
+          maxRow: r + h - 1,
+          minCol: c,
+          maxCol: c + w - 1,
           clueNumber: area,
           shape: shape,
-          colorId: colorId,
-          clueRow: clueR,
-          clueCol: clueC,
+          colorId: rnd.nextInt(5),
+          clueRow: r + rnd.nextInt(h),
+          clueCol: c + rnd.nextInt(w),
         ));
-        return;
-      }
-
-      // Split the region
-      if (h == 1 && w == 1) {
-        // Single cell left – allow 1x1 only if necessary (rare)
-        final shape = ShapeConstraint.none;
-        final colorId = random.nextInt(5);
-        rects.add(_Rect(r0, r1, c0, c1, 1, shape, r0, c0, colorId));
-        occupied[r0][c0] = true;
-        patches.add(Patch(
-          id: nextPatchId++,
-          minRow: r0,
-          maxRow: r1,
-          minCol: c0,
-          maxCol: c1,
-          clueNumber: 1,
-          shape: shape,
-          colorId: colorId,
-          clueRow: r0,
-          clueCol: c0,
-        ));
-        return;
-      }
-
-      // Choose split direction
-      final splitHorizontal = (h > 1 && (w == 1 || random.nextBool()));
-
-      if (splitHorizontal) {
-        // Split rows
-        int split = r0 + random.nextInt(h - 1);
-        // Try to keep resulting areas reasonable
-        int attempts = 0;
-        while (attempts < 8) {
-          final a1 = (split - r0 + 1) * w;
-          final a2 = (r1 - split) * w;
-          if ((a1 >= minArea || a1 == 1) && (a2 >= minArea || a2 == 1) || attempts > 5) break;
-          split = r0 + random.nextInt(h - 1);
-          attempts++;
-        }
-        partition(r0, split, c0, c1);
-        partition(split + 1, r1, c0, c1);
-      } else {
-        // Split cols
-        int split = c0 + random.nextInt(w - 1);
-        int attempts = 0;
-        while (attempts < 8) {
-          final a1 = h * (split - c0 + 1);
-          final a2 = h * (c1 - split);
-          if ((a1 >= minArea || a1 == 1) && (a2 >= minArea || a2 == 1) || attempts > 5) break;
-          split = c0 + random.nextInt(w - 1);
-          attempts++;
-        }
-        partition(r0, r1, c0, split);
-        partition(r0, r1, split + 1, c1);
       }
     }
 
-    // Start partitioning the whole board
-    partition(0, rows - 1, 0, cols - 1);
-
-    // Build the cell grid from the generated patches
-    final grid = List.generate(rows, (r) {
-      return List.generate(cols, (c) {
-        return Cell(row: r, col: c);
-      });
-    });
-
+    final grid = List.generate(rows, (r) => List.generate(cols, (c) => Cell(row: r, col: c)));
     for (final p in patches) {
       final cell = grid[p.clueRow][p.clueCol];
       cell.clueNumber = p.clueNumber;
@@ -176,30 +115,32 @@ class LevelGenerator {
       cols: cols,
       grid: grid,
       solutionPatches: patches,
+      parSeconds: rows * cols * 3,
     );
   }
 
-  static ShapeConstraint _pickShape(int w, int h, double chance, Random random) {
-    if (random.nextDouble() > chance) {
-      return ShapeConstraint.none;
+  static List<int> _pick(List<List<int>> pool, Random rnd) {
+    final weights = <double>[];
+    double total = 0;
+    for (final p in pool) {
+      final w = p[0];
+      final h = p[1];
+      double wt = 1.0;
+      final ratio = max(w, h) / min(w, h);
+      if (ratio >= 4) {
+        wt *= 0.35;
+      } else if (ratio >= 3) {
+        wt *= 0.7;
+      }
+      if (w * h == 1) wt *= 0.2;
+      weights.add(wt);
+      total += wt;
     }
-    // Prefer a constraint that matches the actual rectangle when possible
-    if (w == h) {
-      return random.nextDouble() < 0.7 ? ShapeConstraint.square : ShapeConstraint.none;
-    } else if (w > h) {
-      return random.nextDouble() < 0.7 ? ShapeConstraint.wide : ShapeConstraint.none;
-    } else {
-      return random.nextDouble() < 0.7 ? ShapeConstraint.tall : ShapeConstraint.none;
+    var x = rnd.nextDouble() * total;
+    for (int i = 0; i < pool.length; i++) {
+      x -= weights[i];
+      if (x <= 0) return pool[i];
     }
+    return pool.last;
   }
-}
-
-class _Rect {
-  final int r0, r1, c0, c1;
-  final int area;
-  final ShapeConstraint shape;
-  final int clueR, clueC;
-  final int colorId;
-
-  _Rect(this.r0, this.r1, this.c0, this.c1, this.area, this.shape, this.clueR, this.clueC, this.colorId);
 }

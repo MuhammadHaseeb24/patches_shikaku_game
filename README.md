@@ -1,60 +1,43 @@
-# Patches / Shikaku Grid Puzzle
+# PATCHES – 3D Block Puzzle (Shikaku)
 
-A complete, production-ready Flutter mobile game implementing the classic Shikaku (Patches) logic puzzle with **10,000+ procedurally generated levels**.
+Professional Flutter puzzle game with a 3D tilted board, 10,000 levels, roadmap level map,
+sound effects, music, voice announcer, animated splash and onboarding. Fully offline.
 
-## Features
-
-- **Deterministic procedural level generation** using seeded `Random(levelNumber)` – no need to ship thousands of level files.
-- Grid sizes scale with difficulty:
-  - Levels 1–100: 4×4 / 5×5 (Beginner)
-  - Levels 101–1000: 6×6 (Medium)
-  - Levels 1001–5000: 7×7 / 8×8 (Hard)
-  - Levels 5001+: 9×9 / 10×10 (Expert)
-- Optional shape constraints (square / wide / tall / freeform) that appear more frequently on easier levels.
-- Smooth **drag-to-select** interaction via `GestureDetector` + `CustomPainter`.
-- Pastel colored patches, rounded corners, haptic feedback.
-- Undo / Reset, timer, level progress saved with `shared_preferences`.
-- Clean architecture: models / services / providers / widgets / screens.
-
-## How to Run
-
-1. Make sure you have Flutter SDK installed (`flutter --version`).
-2. Extract this project (or open the folder).
-3. From the project root run:
+## Setup (one time)
 
 ```bash
+# 1) Unzip, open a terminal inside the patches_game folder
+flutter create --org com.haseeb --project-name patches_game .   # creates android/ ios/ folders (lib/ is kept)
 flutter pub get
+dart run flutter_launcher_icons                                  # app icon
 flutter run
 ```
 
-## Project Structure
+**Android 11+ (voice / TTS):** add this inside `<manifest>` of `android/app/src/main/AndroidManifest.xml`
+(next to `<application>`), otherwise the spoken voice may stay silent:
 
-```
-lib/
-├── main.dart
-├── models/
-│   ├── cell.dart
-│   ├── patch.dart
-│   └── level.dart
-├── services/
-│   ├── level_generator.dart   # Deterministic seeded generator
-│   └── storage_service.dart
-├── providers/
-│   └── game_provider.dart     # Game state, drag logic, win detection
-├── widgets/
-│   └── puzzle_board.dart      # CustomPainter + gesture handling
-└── screens/
-    ├── home_screen.dart
-    ├── game_screen.dart
-    └── level_complete_overlay.dart
+```xml
+<queries>
+  <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+</queries>
 ```
 
-## Gameplay Rules
+## How it plays
+- Press on a cell and drag to **any side/corner** (up, down, left, right, diagonal) – start and end can be in any order.
+- Release: if the block has **exactly one number**, its **area equals the number** and it matches the
+  square / wide / tall icon, it locks in with a drop animation. Otherwise it is rejected (red shake + error sound).
+- Tap a block to remove it. Tapping a "1" places a 1×1 block.
+- Fill the whole board – **any valid arrangement wins** (you don't need to match one fixed solution).
+- 3 stars: no hints and under par time (cells × 3 s).
 
-1. Divide the entire grid into non-overlapping rectangles/squares.
-2. Each rectangle must contain **exactly one** numbered clue.
-3. The area of the rectangle must equal the clue number.
-4. If a shape icon is present, the rectangle must match that constraint (square / wider / taller).
-5. Drag from any cell to form a rectangle; release to lock it if valid. Tap a patch to remove it.
+## Features
+- Perspective 3D board (custom projection, extruded blocks, drop/bounce, win wave, confetti)
+- 10,000 deterministic, always-solvable levels (`kMaxLevel` in `lib/core/constants.dart`), 4×4 up to 11×9 boards
+- Roadmap with 6 themed worlds (Meadow, Candy, Ocean, Desert, Forest, Galaxy), stars, locks, go-to-level
+- Generated SFX + music in `assets/` (replace the .wav files with your own if you like)
+- Voice announcer (TTS), vibration, settings, pause menu, progress saving
+- Responsive: phones, tablets, portrait and landscape
 
-Enjoy the puzzle!
+## Tips
+- Set `kUnlockAll = true` in `lib/core/constants.dart` to test any level.
+- Run `flutter test` – it verifies all 10,000 levels are fully tiled and solvable.

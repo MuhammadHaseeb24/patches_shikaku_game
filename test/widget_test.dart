@@ -1,30 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:patches_shikaku_game/main.dart';
+import 'package:patches_game/core/constants.dart';
+import 'package:patches_game/services/level_generator.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('every level is a valid, fully tiled, solvable puzzle', () {
+    for (int n = 1; n <= kMaxLevel; n++) {
+      final lv = LevelGenerator.generate(n);
+      final seen = List.generate(lv.rows, (_) => List.filled(lv.cols, 0));
+      for (final p in lv.solutionPatches) {
+        expect(p.isValid(), true, reason: 'level $n patch invalid');
+        int clues = 0;
+        for (int r = p.minRow; r <= p.maxRow; r++) {
+          for (int c = p.minCol; c <= p.maxCol; c++) {
+            seen[r][c]++;
+            if (lv.grid[r][c].hasClue) clues++;
+          }
+        }
+        expect(clues, 1, reason: 'level $n patch must hold exactly one clue');
+      }
+      for (final row in seen) {
+        for (final v in row) {
+          expect(v, 1, reason: 'level $n cell not covered exactly once');
+        }
+      }
+    }
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('generation is deterministic', () {
+    final a = LevelGenerator.generate(777);
+    final b = LevelGenerator.generate(777);
+    expect(a.rows, b.rows);
+    expect(a.solutionPatches.length, b.solutionPatches.length);
   });
 }

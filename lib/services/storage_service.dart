@@ -1,78 +1,47 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
-  static const _keyUnlocked = 'unlocked_level';
-  static const _keyBestTimes = 'best_times';
-  static const _keySound = 'sound_enabled';
-  static const _keyHaptics = 'haptics_enabled';
+  static late SharedPreferences _p;
 
-  static Future<int> getUnlockedLevel() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_keyUnlocked) ?? 1;
+  static const keyUnlocked = 'unlocked_level';
+  static const keyBestTimes = 'best_times';
+  static const keyStars = 'level_stars';
+  static const keySound = 'sound_enabled';
+  static const keyMusic = 'music_enabled';
+  static const keyVoice = 'voice_enabled';
+  static const keyHaptics = 'haptics_enabled';
+  static const keyOnboarding = 'onboarding_done';
+
+  static Future<void> init() async {
+    _p = await SharedPreferences.getInstance();
   }
 
-  static Future<void> setUnlockedLevel(int level) async {
-    final prefs = await SharedPreferences.getInstance();
-    final current = prefs.getInt(_keyUnlocked) ?? 1;
-    if (level > current) {
-      await prefs.setInt(_keyUnlocked, level);
-    }
-  }
+  static int getInt(String k, int def) => _p.getInt(k) ?? def;
+  static Future<void> setInt(String k, int v) => _p.setInt(k, v);
+  static bool getBool(String k, bool def) => _p.getBool(k) ?? def;
+  static Future<void> setBool(String k, bool v) => _p.setBool(k, v);
 
-  static Future<int?> getBestTime(int level) async {
-    final prefs = await SharedPreferences.getInstance();
-    final map = prefs.getString(_keyBestTimes);
-    if (map == null) return null;
-    // Simple encoding: "level:time,level:time,..."
-    final parts = map.split(',');
-    for (final p in parts) {
-      final kv = p.split(':');
-      if (kv.length == 2 && int.tryParse(kv[0]) == level) {
-        return int.tryParse(kv[1]);
-      }
-    }
-    return null;
-  }
-
-  static Future<void> setBestTime(int level, int seconds) async {
-    final prefs = await SharedPreferences.getInstance();
-    final existing = prefs.getString(_keyBestTimes) ?? '';
+  /// Maps are stored as "level:value,level:value".
+  static Map<int, int> readMap(String key) {
     final map = <int, int>{};
-    if (existing.isNotEmpty) {
-      for (final p in existing.split(',')) {
-        final kv = p.split(':');
-        if (kv.length == 2) {
-          final l = int.tryParse(kv[0]);
-          final t = int.tryParse(kv[1]);
-          if (l != null && t != null) map[l] = t;
-        }
-      }
+    final s = _p.getString(key);
+    if (s == null || s.isEmpty) return map;
+    for (final part in s.split(',')) {
+      final kv = part.split(':');
+      if (kv.length != 2) continue;
+      final l = int.tryParse(kv[0]);
+      final v = int.tryParse(kv[1]);
+      if (l != null && v != null) map[l] = v;
     }
-    final prev = map[level];
-    if (prev == null || seconds < prev) {
-      map[level] = seconds;
-      final encoded = map.entries.map((e) => '${e.key}:${e.value}').join(',');
-      await prefs.setString(_keyBestTimes, encoded);
-    }
+    return map;
   }
 
-  static Future<bool> isSoundEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keySound) ?? true;
-  }
+  static Future<void> writeMap(String key, Map<int, int> m) =>
+      _p.setString(key, m.entries.map((e) => '${e.key}:${e.value}').join(','));
 
-  static Future<void> setSoundEnabled(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keySound, value);
-  }
-
-  static Future<bool> isHapticsEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyHaptics) ?? true;
-  }
-
-  static Future<void> setHapticsEnabled(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyHaptics, value);
+  static Future<void> clearProgress() async {
+    await _p.remove(keyUnlocked);
+    await _p.remove(keyBestTimes);
+    await _p.remove(keyStars);
   }
 }

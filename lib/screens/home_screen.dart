@@ -1,244 +1,153 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/constants.dart';
+import '../core/theme.dart';
+import '../core/ui.dart';
+import '../providers/app_state.dart';
 import '../providers/game_provider.dart';
+import '../services/level_generator.dart';
+import '../widgets/animated_background.dart';
+import '../widgets/chunky.dart';
+import '../widgets/logo.dart';
 import 'game_screen.dart';
+import 'level_map_screen.dart';
+import 'onboarding_screen.dart';
+import 'settings_sheet.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<GameProvider>().init();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final s = uiScale(context);
+    final level = app.unlockedLevel > kMaxLevel ? kMaxLevel : app.unlockedLevel;
+    final theme = WorldTheme.of(level);
+    final txt = theme.dark ? Colors.white : AppColors.ink;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      body: SafeArea(
-        child: Consumer<GameProvider>(
-          builder: (context, game, _) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  const SizedBox(height: 40),
-                  // Logo / Title
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.06),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.grid_view_rounded, size: 64, color: Color(0xFF4D96FF)),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'PATCHES',
-                          style: TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2,
-                            color: Color(0xFF1A1A2E),
+      body: AnimatedBackground(
+        top: theme.bg,
+        bottom: theme.bg2,
+        child: SafeArea(
+          child: LayoutBuilder(builder: (context, c) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: c.maxHeight),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 26 * s, vertical: 12 * s),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 8 * s),
+                                decoration: BoxDecoration(color: Colors.white.o(0.85), borderRadius: BorderRadius.circular(22)),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.star_rounded, color: const Color(0xFFFFB300), size: 22 * s),
+                                    SizedBox(width: 4 * s),
+                                    Text('${app.totalStars}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16 * s, color: AppColors.ink)),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              ChunkyButton(
+                                width: 48 * s,
+                                height: 44 * s,
+                                radius: 14,
+                                depth: 5,
+                                color: AppColors.btnPurple,
+                                onTap: () => showSettingsSheet(context),
+                                child: Icon(Icons.settings_rounded, color: Colors.white, size: 24 * s),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Shikaku Grid Puzzle',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey.shade600,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-
-                  // Current level badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF4D96FF).withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Text(
-                      'Unlocked up to Level ${game.unlockedLevel}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF4D96FF),
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Play button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        final level = game.unlockedLevel.clamp(1, 10000);
-                        game.loadLevel(level);
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const GameScreen()),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4D96FF),
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      child: Text(
-                        'Play Level ${game.unlockedLevel.clamp(1, 10000)}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Level selector
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed: () => _showLevelSelector(context, game),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF1A1A2E),
-                        side: BorderSide(color: Colors.grey.shade300),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      child: const Text(
-                        'Select Level',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-
-                  const Spacer(),
-                  Text(
-                    '10,000+ procedurally generated levels',
-                    style: TextStyle(
-                      color: Colors.grey.shade500,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  void _showLevelSelector(BuildContext context, GameProvider game) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.7,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Select Level',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Unlocked: 1 – ${game.unlockedLevel}',
-                style: TextStyle(color: Colors.grey.shade600),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(16),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.1,
-                  ),
-                  itemCount: game.unlockedLevel.clamp(1, 500), // show up to 500 for performance
-                  itemBuilder: (context, index) {
-                    final level = index + 1;
-                    final isCurrent = level == game.unlockedLevel;
-                    return Material(
-                      color: isCurrent
-                          ? const Color(0xFF4D96FF)
-                          : const Color(0xFFF0F4F8),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          game.loadLevel(level);
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const GameScreen()),
-                          );
-                        },
-                        child: Center(
-                          child: Text(
-                            '$level',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                              color: isCurrent ? Colors.white : const Color(0xFF1A1A2E),
+                          SizedBox(height: 18 * s),
+                          Floating(child: PatchesLogo(size: 150 * s)),
+                          SizedBox(height: 14 * s),
+                          OutlinedText('PATCHES', size: 46 * s, fill: Colors.white, stroke: AppColors.ink, strokeWidth: 9, letterSpacing: 3, shadow: const Offset(0, 6)),
+                          SizedBox(height: 10 * s),
+                          Text('3D BLOCK PUZZLE', style: TextStyle(color: txt, fontWeight: FontWeight.w800, letterSpacing: 3, fontSize: 12 * s)),
+                          SizedBox(height: 28 * s),
+                          ChunkyButton(
+                            width: double.infinity,
+                            height: 66 * s,
+                            radius: 22,
+                            depth: 8,
+                            color: AppColors.btnGreen,
+                            onTap: () {
+                              context.read<GameProvider>().loadLevel(level);
+                              Navigator.of(context).push(fadeRoute(const GameScreen()));
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ButtonLabel('PLAY', icon: Icons.play_arrow_rounded, size: 24 * s),
+                                Text('Level $level · ${LevelGenerator.difficulty(level)}', style: TextStyle(color: Colors.white.o(0.9), fontWeight: FontWeight.w700, fontSize: 12 * s)),
+                              ],
                             ),
                           ),
-                        ),
+                          SizedBox(height: 10 * s),
+                          ChunkyButton(
+                            width: double.infinity,
+                            height: 56 * s,
+                            color: AppColors.btnBlue,
+                            onTap: () => Navigator.of(context).push(fadeRoute(const LevelMapScreen())),
+                            child: ButtonLabel('LEVEL MAP', icon: Icons.map_rounded, size: 19 * s),
+                          ),
+                          SizedBox(height: 14 * s),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ChunkyButton(
+                                  height: 48 * s,
+                                  radius: 16,
+                                  depth: 6,
+                                  color: AppColors.btnOrange,
+                                  onTap: () => Navigator.of(context).push(fadeRoute(const OnboardingScreen(replay: true))),
+                                  child: ButtonLabel('How to play', icon: Icons.help_outline_rounded, size: 15 * s),
+                                ),
+                              ),
+                              SizedBox(width: 10 * s),
+                              ChunkyButton(
+                                width: 56 * s,
+                                height: 48 * s,
+                                radius: 16,
+                                depth: 6,
+                                color: app.soundOn ? AppColors.btnPink : AppColors.btnGrey,
+                                onTap: () => app.setSound(!app.soundOn),
+                                child: Icon(app.soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Colors.white, size: 24 * s),
+                              ),
+                              SizedBox(width: 10 * s),
+                              ChunkyButton(
+                                width: 56 * s,
+                                height: 48 * s,
+                                radius: 16,
+                                depth: 6,
+                                color: app.musicOn ? AppColors.btnPurple : AppColors.btnGrey,
+                                onTap: () => app.setMusic(!app.musicOn),
+                                child: Icon(app.musicOn ? Icons.music_note_rounded : Icons.music_off_rounded, color: Colors.white, size: 24 * s),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 20 * s),
+                          Text('$kMaxLevel levels  •  ${app.completedCount} completed', style: TextStyle(color: txt.o(0.75), fontSize: 12 * s, fontWeight: FontWeight.w600)),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
-        );
-      },
+            );
+          }),
+        ),
+      ),
     );
   }
 }

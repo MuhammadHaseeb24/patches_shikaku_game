@@ -1,17 +1,17 @@
 enum ShapeConstraint {
-  none,   // freeform
+  none, // freeform
   square, // W == H
-  wide,   // W > H
-  tall,   // H > W
+  wide, // W > H
+  tall, // H > W
 }
 
 class Cell {
   final int row;
   final int col;
-  int? clueNumber;          // null if empty
+  int? clueNumber; // null if empty
   ShapeConstraint shape;
-  int? patchId;             // which patch currently covers this cell
-  int colorId;              // pastel color index for the clue/patch
+  int? patchId; // which patch currently covers this cell
+  int colorId; // colour index for the clue/patch
 
   Cell({
     required this.row,
